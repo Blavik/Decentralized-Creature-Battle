@@ -4,3 +4,4 @@ data/*.json
 core/build/
 *.log
 .DS_Store
+!data/.gitkeep
