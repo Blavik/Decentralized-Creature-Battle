@@ -1,0 +1,27 @@
+{
+  "name": "creature-protocol-mvp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Decentralized Creature Battle Protocol MVP - local-first deterministic creature battles over LAN",
+  "scripts": {
+    "dev": "concurrently -k -n server,web \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "tsx watch server/src/index.ts",
+    "dev:web": "vite --config web/vite.config.ts",
+    "build": "vite build --config web/vite.config.ts",
+    "host": "npm run build && tsx server/src/index.ts --host",
+    "test": "node --import tsx --test tests/luhn.test.ts tests/prng.test.ts tests/engine.test.ts tests/ledger.test.ts tests/minting.test.ts tests/economy.test.ts",
+    "test:c": "node core/build_and_test.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.5.13",
+    "concurrently": "^9.1.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0"
+  }
+}
