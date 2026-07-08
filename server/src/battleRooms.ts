@@ -28,6 +28,7 @@ import { randomIdBody, randomSeed, sha256Hex } from './crypto';
 import { stableStringify } from '../../shared/stableJson';
 import { appendLedgerEntry } from './ledger';
 import { runValidators } from './validators';
+import { addFeedPost } from './feed';
 import { maxHp } from '../../shared/formulas';
 
 interface Room {
@@ -44,7 +45,7 @@ export class BattleRooms {
 
   constructor(
     private db: Db,
-    private persist: (keys: Array<'players' | 'creatures' | 'moves' | 'battles' | 'ledger' | 'listings'>) => void,
+    private persist: (keys: Array<keyof Db>) => void,
   ) {}
 
   private send(ws: WebSocket, msg: ServerWsMessage): void {
@@ -387,7 +388,32 @@ export class BattleRooms {
       }
     }
 
-    this.persist(['battles', 'creatures', 'ledger']);
+    // world feed post (compact, playable - links to the replay)
+    const creatureA = findCreature(this.db, ch.creature_a_id);
+    const creatureB = findCreature(this.db, ch.creature_b_id!);
+    const winnerName = winnerCreatureId
+      ? (winnerSide === 'A' ? creatureA?.nickname : creatureB?.nickname) ?? winnerCreatureId
+      : null;
+    addFeedPost(this.db, {
+      post_type: 'BATTLE_REPLAY',
+      battle_id: battleId,
+      title: winnerName
+        ? `${winnerName} won a ${state.turns.length}-turn battle!`
+        : `A ${state.turns.length}-turn battle ended in a draw`,
+      asset_refs: [],
+      creature_refs: [ch.creature_a_id, ch.creature_b_id!],
+      compact_payload: {
+        battle_id: battleId,
+        creature_a: creatureA?.nickname ?? ch.creature_a_id,
+        creature_b: creatureB?.nickname ?? ch.creature_b_id,
+        winner: winnerName,
+        turn_count: state.turns.length,
+        verified: validation.verified,
+        replay_hash: replayHash,
+      },
+    });
+
+    this.persist(['battles', 'creatures', 'ledger', 'feed_posts']);
 
     const endMsg: ServerWsMessage = { type: 'BATTLE_END', challenge_id: ch.challenge_id, result };
     for (const s of ['A', 'B'] as Side[]) {

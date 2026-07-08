@@ -37,9 +37,28 @@ import {
   renameCreature,
   spendCredits,
 } from './economy';
-import { buildFeed } from './feed';
+import { buildFeed, worldFeed } from './feed';
 import { BattleRooms } from './battleRooms';
-import type { Player, SignedRequest } from './types';
+import {
+  auditTask,
+  completeTask,
+  requestTasks,
+  stewardshipStatus,
+  upsertNodeProfile,
+  type ProfileInput,
+} from './stewardship';
+import {
+  catchCreature,
+  collectItem,
+  getHomeBase,
+  joinScene,
+  migrateCreatures,
+  observeCreature,
+  sceneBundle,
+  seedWorld,
+} from './world';
+import { performCareAction, submitMinigameResult } from './care';
+import type { CareActionType, Player, SignedRequest } from './types';
 import { COST_MINT_CREATURE, COST_MINT_MOVE, DEFAULT_PORT, RULESET } from '../../shared/constants';
 import { formatPlayerId } from '../../shared/luhn';
 import { stableStringify } from '../../shared/stableJson';
@@ -103,6 +122,9 @@ function seedGenesis(): void {
 }
 
 seedGenesis();
+seedWorld(db);
+migrateCreatures(db);
+persist();
 
 // ---------------------------------------------------------------------------
 // HTTP helpers
@@ -187,6 +209,35 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, path: string
       return battle ? sendJson(res, 200, battle) : sendJson(res, 404, { error: 'battle not found' });
     }
     if (path === '/api/battles') return sendJson(res, 200, db.battles);
+
+    // ---- Tiny World ------------------------------------------------------
+    if (path === '/api/world/scenes') return sendJson(res, 200, db.scenes);
+    if (path === '/api/world/bundle') {
+      const sceneId = new URL(req.url ?? '/', 'http://x').searchParams.get('scene') ?? '';
+      const bundle = sceneBundle(db, sceneId);
+      return bundle.ok ? sendJson(res, 200, bundle.value) : sendJson(res, 404, { error: bundle.error });
+    }
+    if (path === '/api/artist-packs') return sendJson(res, 200, db.artist_packs);
+    if (path === '/api/species') return sendJson(res, 200, db.species);
+    if (path === '/api/feed/posts') return sendJson(res, 200, worldFeed(db));
+    if (path === '/api/home') {
+      const playerId = new URL(req.url ?? '/', 'http://x').searchParams.get('player') ?? '';
+      const player = findPlayer(db, playerId);
+      if (!player) return sendJson(res, 404, { error: 'unknown player' });
+      return sendJson(res, 200, {
+        home: getHomeBase(db, player),
+        creatures: db.creatures.filter((c) => c.owner_player_id === playerId),
+        items: player.items ?? {},
+      });
+    }
+
+    // ---- Stewardship -----------------------------------------------------
+    if (path === '/api/stewardship/status') {
+      const playerId = new URL(req.url ?? '/', 'http://x').searchParams.get('player') ?? '';
+      const status = stewardshipStatus(db, playerId);
+      return 'error' in status ? sendJson(res, 404, status) : sendJson(res, 200, status);
+    }
+
     return sendJson(res, 404, { error: 'not found' });
   }
 
@@ -227,6 +278,17 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, path: string
     return sendJson(res, 201, player);
   }
 
+  // ---- anonymous local scene join (privacy-first: temp id only) -----------
+  if (path === '/api/scenes/join') {
+    const { scene_id } = (body.payload ?? body) as unknown as { scene_id: string };
+    if (!scene_id) return sendJson(res, 400, { error: 'scene_id required' });
+    const joined = joinScene(db, scene_id);
+    if (!joined.ok) return sendJson(res, 400, { error: joined.error });
+    persist(['scene_sessions']);
+    const bundle = sceneBundle(db, joined.value.scene_id);
+    return sendJson(res, 200, { session: joined.value, bundle: bundle.ok ? bundle.value : null });
+  }
+
   // ---- everything else requires a known player's signature ----------------
   const auth = await verifySigned(body);
   if (!auth.ok) return sendJson(res, 401, { error: auth.error });
@@ -242,7 +304,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, path: string
     const input = body.payload as unknown as CreatureMintInput;
     const errors = validateCreatureMint(db, player.player_id, input);
     if (errors.length) return sendJson(res, 400, { error: errors.join('; ') });
-    const spend = spendCredits(player, COST_MINT_CREATURE);
+    const spend = spendCredits(db, player, COST_MINT_CREATURE);
     if (!spend.ok) return sendJson(res, 400, { error: spend.error });
     const creature = buildCreature(db, player.player_id, input, body.signature);
     db.creatures.push(creature);
@@ -266,7 +328,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, path: string
     const input = body.payload as unknown as MoveMintInput;
     const errors = validateMoveMint(db, player.player_id, input);
     if (errors.length) return sendJson(res, 400, { error: errors.join('; ') });
-    const spend = spendCredits(player, COST_MINT_MOVE);
+    const spend = spendCredits(db, player, COST_MINT_MOVE);
     if (!spend.ok) return sendJson(res, 400, { error: spend.error });
     const move = buildMove(db, player.player_id, input, body.signature);
     db.moves.push(move);
@@ -329,6 +391,79 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, path: string
     const result = cancelListing(db, player, listing_id, body.signature);
     if (!result.ok) return sendJson(res, 400, { error: result.error });
     persist(['listings', 'ledger']);
+    return sendJson(res, 200, result.value);
+  }
+
+  // ---- Stewardship Network -------------------------------------------------
+  if (path === '/api/stewardship/profile') {
+    const result = upsertNodeProfile(db, player, body.payload as unknown as ProfileInput, body.signature);
+    if (!result.ok) return sendJson(res, 400, { error: result.error });
+    persist(['nodes', 'reputations', 'ledger']);
+    return sendJson(res, 200, result.value);
+  }
+
+  if (path === '/api/stewardship/tasks/request') {
+    const result = requestTasks(db, player, body.signature);
+    if (!result.ok) return sendJson(res, 400, { error: result.error });
+    persist(['contribution_tasks', 'storage_assignments', 'balances', 'ledger']);
+    return sendJson(res, 200, result.value);
+  }
+
+  if (path === '/api/stewardship/tasks/complete') {
+    const { task_id } = body.payload as { task_id: string };
+    const result = completeTask(db, player, task_id, body.signature);
+    if (!result.ok) return sendJson(res, 400, { error: result.error });
+    persist(['contribution_tasks', 'balances', 'ledger']);
+    return sendJson(res, 200, result.value);
+  }
+
+  if (path === '/api/stewardship/audit') {
+    const { task_id } = body.payload as { task_id: string };
+    const result = auditTask(db, player, task_id, body.signature);
+    if (!result.ok) return sendJson(res, 400, { error: result.error });
+    persist(['contribution_tasks', 'storage_assignments', 'audits', 'reputations', 'balances', 'players', 'ledger']);
+    return sendJson(res, 200, result.value);
+  }
+
+  // ---- Tiny World ----------------------------------------------------------
+  if (path === '/api/world/observe') {
+    const { scene_id, species_id } = body.payload as { scene_id: string; species_id: string };
+    const result = observeCreature(db, player, scene_id, species_id, body.signature);
+    if (!result.ok) return sendJson(res, 400, { error: result.error });
+    persist(['feed_posts', 'ledger']);
+    return sendJson(res, 200, result.value);
+  }
+
+  if (path === '/api/world/catch') {
+    const input = body.payload as { scene_id: string; species_id: string; level: number; seed: number };
+    const result = catchCreature(db, player, input, body.signature);
+    if (!result.ok) return sendJson(res, 400, { error: result.error });
+    persist(['creatures', 'players', 'balances', 'feed_posts', 'ledger']);
+    return sendJson(res, 201, result.value);
+  }
+
+  if (path === '/api/world/collect') {
+    const { scene_id, item_id } = body.payload as { scene_id: string; item_id: string };
+    const result = collectItem(db, player, scene_id, item_id, body.signature);
+    if (!result.ok) return sendJson(res, 400, { error: result.error });
+    persist(['players', 'ledger']);
+    return sendJson(res, 200, { items: result.value });
+  }
+
+  // ---- Creature care + minigame ---------------------------------------------
+  if (path === '/api/care/action') {
+    const { creature_id, action_type } = body.payload as { creature_id: string; action_type: CareActionType };
+    const result = performCareAction(db, player, creature_id, action_type, body.signature);
+    if (!result.ok) return sendJson(res, 400, { error: result.error });
+    persist(['creatures', 'players', 'feed_posts', 'ledger']);
+    return sendJson(res, 200, result.value);
+  }
+
+  if (path === '/api/care/minigame') {
+    const input = body.payload as { creature_id: string; score: number; seed: number };
+    const result = submitMinigameResult(db, player, input, body.signature);
+    if (!result.ok) return sendJson(res, 400, { error: result.error });
+    persist(['creatures', 'feed_posts', 'ledger']);
     return sendJson(res, 200, result.value);
   }
 
