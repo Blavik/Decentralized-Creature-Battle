@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Db } from '../server/src/storage';
+import { emptyDb, type Db } from '../server/src/storage';
 import {
   contribute,
   spendCredits,
@@ -17,7 +17,8 @@ import type { Player } from '../shared/types';
 function setup() {
   const alice: Player = { player_id: 'PLR-1111-1111-1116', display_name: 'Alice', public_key: 'ka', credits: 0, created_at: 1 };
   const bob: Player = { player_id: 'PLR-2222-2222-2220', display_name: 'Bob', public_key: 'kb', credits: 0, created_at: 1 };
-  const db: Db = { players: [alice, bob], creatures: [], moves: [], battles: [], ledger: [], listings: [] };
+  const db: Db = emptyDb();
+  db.players.push(alice, bob);
   const move = buildMove(db, alice.player_id, {
     name: 'Jab', type_id: 0, power: 40, accuracy: 100, priority: 0, effect_id: 'NONE', effect_chance: 0, uses: 30, animation_ref: 'shake',
   }, 'sig');
@@ -46,20 +47,20 @@ test('contribution grants credits and records a ledger event', () => {
 });
 
 test('cannot spend more credits than owned', () => {
-  const { alice } = setup();
+  const { db, alice } = setup();
   alice.credits = 3;
-  const result = spendCredits(alice, 10);
+  const result = spendCredits(db, alice, 10);
   assert.equal(result.ok, false);
   assert.equal(alice.credits, 3); // unchanged
-  const ok = spendCredits(alice, 3);
+  const ok = spendCredits(db, alice, 3);
   assert.equal(ok.ok, true);
   assert.equal(alice.credits, 0);
 });
 
 test('negative spend is rejected', () => {
-  const { alice } = setup();
+  const { db, alice } = setup();
   alice.credits = 10;
-  assert.equal(spendCredits(alice, -5).ok, false);
+  assert.equal(spendCredits(db, alice, -5).ok, false);
   assert.equal(alice.credits, 10);
 });
 

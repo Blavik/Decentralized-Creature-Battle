@@ -123,9 +123,91 @@ export const CONTRIBUTION_TASKS = [
 ] as const;
 
 // ---------------------------------------------------------------------------
+// Stewardship Network (local simulation - tunable knobs live here)
+//
+// Reward model:
+//   storage_reward   = active_storage_mb * proof_success_rate * storage_rate
+//   bandwidth_reward = verified_kb_served * diversity_multiplier * bandwidth_rate
+//   compute_reward   = correct_validations * compute_rate
+//   final_reward     = storage + bandwidth + compute - penalties  (capped)
+//
+// All rewards are PENDING until an audit passes. Caps exist so a simulated
+// node can never mint absurd credit amounts (anti-farming, see
+// docs/stewardship_network.md).
+// ---------------------------------------------------------------------------
+
+export const STEWARDSHIP = {
+  // pledge limits
+  min_storage_mb: 0,
+  max_storage_mb: 4096,
+  min_bandwidth_kbps: 0,
+  max_bandwidth_kbps: 10000,
+
+  // task economy (integer credits)
+  task_rewards: {
+    STORE_REPLAY_CHUNK: 2,
+    STORE_ARTIST_PACK_CHUNK: 2,
+    SERVE_REPLAY_CHUNK: 1,
+    VALIDATE_BATTLE_REPLAY: 3,
+    VERIFY_ASSET_HASH: 1,
+    MIRROR_RULESET_DATA: 1,
+  } as Record<string, number>,
+  max_task_reward: 5, // hard per-task cap
+  max_open_tasks: 5, // per node
+  max_pending_credits: 50, // per player - completing more work waits for audits
+  task_ttl_ms: 60 * 60 * 1000, // 1 hour
+
+  // daily estimate rates (per the reward model above)
+  storage_rate_per_100mb: 2, // credits/day per 100 MB proven storage
+  bandwidth_rate_per_100kbps: 1, // credits/day per 100 kbps verified serving
+  compute_rate: { none: 0, light: 3, normal: 6 } as Record<string, number>,
+  max_daily_estimate: 40, // hard cap on the daily estimate
+
+  // audits + reputation
+  audit_pass_score_delta: 2,
+  audit_fail_score_delta: -10,
+  failed_audit_penalty_credits: 1, // subtracted from future pending rewards
+  reputation_score_min: 0,
+  reputation_score_max: 100,
+} as const;
+
+// ---------------------------------------------------------------------------
+// Tiny World economy (kept cheap on purpose - never block casual play)
+// ---------------------------------------------------------------------------
+
+export const WORLD_ECONOMY = {
+  catch_cost: { common: 0, uncommon: 1, rare: 5 } as Record<string, number>,
+  scene_event_entry_cost: 2,
+  free_daily_catches: 1, // one free catch per day regardless of rarity
+  encounter_chance_percent: 30, // chance per step on an ENCOUNTER tile
+  minigame_max_score: 5,
+  minigame_xp_per_hit: 3,
+  minigame_bond_per_hit: 1,
+} as const;
+
+/** Care action effects (all stats clamp to 0-100; energy gates activity). */
+export const CARE_EFFECTS: Record<
+  string,
+  { hunger?: number; mood?: number; energy?: number; bond?: number; cleanliness?: number; xp?: number }
+> = {
+  FEED: { hunger: +30, mood: +5, bond: +2 },
+  REST: { energy: +40, mood: +5 },
+  PLAY: { mood: +20, bond: +5, energy: -15, hunger: -10 },
+  TRAIN: { energy: -25, hunger: -10, bond: +3, xp: 5 },
+  CLEAN: { cleanliness: +40, mood: +5, bond: +2 },
+  PRACTICE_MOVE: { energy: -20, bond: +2, xp: 4 },
+  EXPLORE_TOGETHER: { energy: -10, mood: +10, bond: +4, xp: 2 },
+};
+
+export const CARE_MIN_ENERGY = 10; // actions that cost energy need at least this
+export const CARE_DEFAULTS = { hunger: 70, mood: 70, energy: 100, bond: 10, cleanliness: 80 };
+export const BOND_MILESTONE_STEP = 25; // feed post + ledger event at 25/50/75/100
+
+// ---------------------------------------------------------------------------
 // Misc
 // ---------------------------------------------------------------------------
 
 export const CHALLENGE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+export const SCENE_SESSION_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
 export const DEFAULT_PORT = 8787;
 export const PROTOCOL_VERSION = 1;

@@ -10,7 +10,7 @@
     "dev:web": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
     "host": "npm run build && tsx server/src/index.ts --host",
-    "test": "node --import tsx --test tests/luhn.test.ts tests/prng.test.ts tests/engine.test.ts tests/ledger.test.ts tests/minting.test.ts tests/economy.test.ts",
+    "test": "node --import tsx --test tests/luhn.test.ts tests/prng.test.ts tests/engine.test.ts tests/ledger.test.ts tests/minting.test.ts tests/economy.test.ts tests/stewardship.test.ts tests/world.test.ts",
     "test:c": "node core/build_and_test.mjs"
   },
   "dependencies": {

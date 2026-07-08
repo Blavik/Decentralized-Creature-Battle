@@ -1,12 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Db } from '../server/src/storage';
+import { emptyDb, type Db } from '../server/src/storage';
 import { appendLedgerEntry, validateLedger, GENESIS_HASH } from '../server/src/ledger';
 import type { Player } from '../shared/types';
-
-function emptyDb(): Db {
-  return { players: [], creatures: [], moves: [], battles: [], ledger: [], listings: [] };
-}
 
 function addPlayer(db: Db, id: string): Player {
   const p: Player = { player_id: id, display_name: id, public_key: 'k', credits: 0, created_at: 1 };

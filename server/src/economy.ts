@@ -5,7 +5,7 @@
 
 import type { Db } from './storage';
 import { findCreature, findListing, findMove, findPlayer } from './storage';
-import type { Creature, Listing, Player } from './types';
+import type { Creature, CreditBalance, Listing, Player } from './types';
 import {
   CONTRIBUTION_REWARD,
   CONTRIBUTION_TASKS,
@@ -21,12 +21,50 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 const err = (error: string): { ok: false; error: string } => ({ ok: false, error });
 
 // ---------------------------------------------------------------------------
+// Credit balances (finalized vs pending)
+//
+// Player.credits IS the finalized (spendable) balance - the CreditBalance
+// record tracks pending credits and lifetime totals, and mirrors
+// finalized_credits for the API. Pending credits are NEVER spendable; they
+// only become finalized when a stewardship audit passes (stewardship.ts).
+// ---------------------------------------------------------------------------
+
+export function getBalance(db: Db, player: Player): CreditBalance {
+  let balance = db.balances.find((b) => b.player_id === player.player_id);
+  if (!balance) {
+    balance = {
+      player_id: player.player_id,
+      finalized_credits: player.credits,
+      pending_credits: 0,
+      lifetime_earned: player.credits,
+      lifetime_spent: 0,
+    };
+    db.balances.push(balance);
+  }
+  balance.finalized_credits = player.credits; // keep the mirror honest
+  return balance;
+}
+
+/** Add FINALIZED credits (instant grants: legacy contribute, market sales). */
+export function grantFinalized(db: Db, player: Player, amount: number): void {
+  player.credits += amount;
+  const balance = getBalance(db, player);
+  balance.lifetime_earned += amount;
+  balance.finalized_credits = player.credits;
+}
+
+// ---------------------------------------------------------------------------
 // Contribution
 // ---------------------------------------------------------------------------
 
+/**
+ * LEGACY quick contribution button ("Quick Simulated Contribution"). Grants
+ * finalized credits instantly - kept as a demo shortcut. The Stewardship
+ * Network (stewardship.ts) is the real model: pending credits + audits.
+ */
 export function contribute(db: Db, player: Player, signature: string): { task: string; reward: number } {
   const task = CONTRIBUTION_TASKS[randomInt(0, CONTRIBUTION_TASKS.length)];
-  player.credits += CONTRIBUTION_REWARD;
+  grantFinalized(db, player, CONTRIBUTION_REWARD);
   appendLedgerEntry(
     db,
     'CONTRIBUTION_RECORDED',
@@ -36,13 +74,19 @@ export function contribute(db: Db, player: Player, signature: string): { task: s
   return { task, reward: CONTRIBUTION_REWARD };
 }
 
-/** Spend credits with server-side balance validation. */
-export function spendCredits(player: Player, amount: number): Result<number> {
+/**
+ * Spend FINALIZED credits with server-side validation. Pending credits are
+ * not touched here and can never be spent.
+ */
+export function spendCredits(db: Db, player: Player, amount: number): Result<number> {
   if (amount < 0) return err('negative amount');
   if (player.credits < amount) {
     return err(`not enough credits: need ${amount}, have ${player.credits}`);
   }
   player.credits -= amount;
+  const balance = getBalance(db, player);
+  balance.lifetime_spent += amount;
+  balance.finalized_credits = player.credits;
   return { ok: true, value: player.credits };
 }
 
@@ -56,7 +100,7 @@ export function levelUpCreature(db: Db, player: Player, creatureId: string, sign
   if (creature.owner_player_id !== player.player_id) return err('you do not own this creature');
   if (creature.level >= RULESET.max_level) return err('already max level');
   const cost = levelUpCost(creature.level);
-  const spend = spendCredits(player, cost);
+  const spend = spendCredits(db, player, cost);
   if (!spend.ok) return spend;
   creature.level += 1;
   appendLedgerEntry(
@@ -75,7 +119,7 @@ export function renameCreature(db: Db, player: Player, creatureId: string, nickn
   const name = String(nickname).trim();
   if (name.length < 1 || name.length > 24) return err('nickname must be 1-24 chars');
   const cost = 2;
-  const spend = spendCredits(player, cost);
+  const spend = spendCredits(db, player, cost);
   if (!spend.ok) return spend;
   creature.nickname = name;
   appendLedgerEntry(
@@ -164,9 +208,9 @@ export function buyListing(db: Db, buyer: Player, listingId: string, signature: 
   const seller = findPlayer(db, listing.seller_player_id);
   if (!seller) return err('seller not found');
 
-  const spend = spendCredits(buyer, listing.price_credits);
+  const spend = spendCredits(db, buyer, listing.price_credits);
   if (!spend.ok) return spend;
-  seller.credits += listing.price_credits;
+  grantFinalized(db, seller, listing.price_credits);
 
   // transfer ownership
   if (listing.asset_type === 'creature') {

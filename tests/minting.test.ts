@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Db } from '../server/src/storage';
+import { emptyDb, type Db } from '../server/src/storage';
 import {
   buildCreature,
   buildMove,
@@ -21,7 +21,8 @@ function dbWithPlayerAndMove(): { db: Db; player: Player; moveId: string } {
     credits: 100,
     created_at: 1,
   };
-  const db: Db = { players: [player], creatures: [], moves: [], battles: [], ledger: [], listings: [] };
+  const db: Db = emptyDb();
+  db.players.push(player);
   const move = buildMove(db, player.player_id, validMoveInput(), 'sig');
   db.moves.push(move);
   return { db, player, moveId: move.move_id };

@@ -3,6 +3,11 @@
  * engine and the tests. Everything battle-related is integer-only.
  */
 
+export * from './stewardshipTypes';
+export * from './worldTypes';
+
+import type { CareState, OriginTag } from './worldTypes';
+
 // ---------------------------------------------------------------------------
 // Ruleset
 // ---------------------------------------------------------------------------
@@ -27,7 +32,12 @@ export interface Player {
   player_id: string; // PLR-XXXX-XXXX-XXXX (Luhn)
   display_name: string;
   public_key: string; // base64 SPKI (ECDSA P-256)
+  /** FINALIZED (spendable) credits. Pending credits live in CreditBalance. */
   credits: number;
+  /** tiny collectible items from the world (e.g. berries) */
+  items?: Record<string, number>;
+  /** day bucket (unix days) of the last free demo catch used */
+  last_free_catch_day?: number;
   created_at: number;
 }
 
@@ -67,6 +77,17 @@ export interface Creature {
   data_hash: string; // sha256 of canonical content (tamper detection)
   creator_signature: string; // ECDSA signature by the minter (authority)
   created_at: number;
+
+  // ---- Tiny World extensions (optional for backward compatibility; the
+  // server migrates old creatures to defaults on load) --------------------
+  /** artist species template this creature was born from ('custom' = minted) */
+  species_id?: string;
+  care_state?: CareState;
+  traits?: string[];
+  birth_scene_id?: string;
+  origin_tags?: OriginTag[];
+  battle_history_hash?: string;
+  lineage_hash?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -250,7 +271,28 @@ export type LedgerEventType =
   | 'BATTLE_RESOLVED'
   | 'XP_GRANTED'
   | 'CONTRIBUTION_RECORDED'
-  | 'TRANSFER_RECORDED';
+  | 'TRANSFER_RECORDED'
+  // ---- Stewardship Network ----
+  | 'NODE_PROFILE_CREATED'
+  | 'NODE_PROFILE_UPDATED'
+  | 'CONTRIBUTION_TASK_ASSIGNED'
+  | 'CONTRIBUTION_TASK_COMPLETED'
+  | 'CONTRIBUTION_AUDIT_CREATED'
+  | 'CONTRIBUTION_AUDIT_PASSED'
+  | 'CONTRIBUTION_AUDIT_FAILED'
+  | 'CONTRIBUTION_CREDITS_PENDING'
+  | 'CONTRIBUTION_CREDITS_FINALIZED'
+  | 'NODE_REPUTATION_UPDATED'
+  | 'STORAGE_ASSIGNMENT_CREATED'
+  | 'STORAGE_ASSIGNMENT_REVOKED'
+  // ---- Tiny World / care ----
+  | 'CREATURE_CARE_ACTION'
+  | 'CREATURE_BOND_CHANGED'
+  | 'CREATURE_MOOD_CHANGED'
+  | 'CREATURE_XP_GRANTED'
+  | 'CREATURE_EVOLVED'
+  | 'CREATURE_DISCOVERED'
+  | 'ITEM_COLLECTED';
 
 export interface LedgerEntry {
   index: number;
