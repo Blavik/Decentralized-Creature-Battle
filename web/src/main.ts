@@ -10,22 +10,30 @@ import { renderMyCreatures, renderMyMoves } from './collectionView';
 import { renderBattle, renderReplay } from './battleView';
 import { renderFeed } from './feedView';
 import { renderMarket } from './marketView';
+import { renderStewardship } from './stewardshipView';
+import { renderExplore } from './exploreView';
+import { renderHome as renderHabitat } from './homeView';
+import { renderArtistPacks } from './artistPacksView';
 import { CONTRIBUTION_REWARD, COST_MINT_CREATURE, COST_MINT_MOVE } from '../../shared/constants';
 
 const app = document.getElementById('app')!;
 const nav = document.getElementById('nav')!;
 
 const ROUTES: Array<{ path: string; label: string; render: (c: HTMLElement) => void | Promise<void> }> = [
-  { path: 'home', label: 'Home', render: renderHome },
+  { path: 'home', label: 'Start', render: renderHome },
+  { path: 'explore', label: '🧭 Explore', render: renderExplore },
+  { path: 'habitat', label: '🏡 Home', render: renderHabitat },
+  { path: 'battle', label: '⚔ Battle', render: renderBattle },
+  { path: 'feed', label: 'World Feed', render: renderFeed },
+  { path: 'stewardship', label: '🛡 Stewardship', render: renderStewardship },
   { path: 'wallet', label: 'Wallet', render: renderWallet },
   { path: 'mint', label: 'Mint Creature', render: renderMintCreature },
   { path: 'mint-move', label: 'Mint Move', render: renderMintMove },
   { path: 'creatures', label: 'My Creatures', render: renderMyCreatures },
   { path: 'moves', label: 'Moves', render: renderMyMoves },
-  { path: 'battle', label: '⚔ Battle', render: renderBattle },
-  { path: 'feed', label: 'Feed', render: renderFeed },
+  { path: 'artist-packs', label: 'Artist Packs', render: renderArtistPacks },
   { path: 'market', label: 'Market', render: renderMarket },
-  { path: 'contribute', label: 'Contribute', render: renderContribute },
+  { path: 'contribute', label: 'Legacy Contribute', render: renderContribute },
   { path: 'ledger', label: 'Ledger', render: renderLedger },
 ];
 
@@ -87,12 +95,14 @@ async function renderHome(container: HTMLElement): Promise<void> {
   }
 
   const steps: Array<[string, string]> = [
-    [`1. Contribute to the network to earn credits (${CONTRIBUTION_REWARD}/task)`, '#/contribute'],
-    [`2. Mint a creature (${COST_MINT_CREATURE} credits)`, '#/mint'],
-    [`3. Optionally mint custom moves (${COST_MINT_MOVE} credits)`, '#/mint-move'],
-    ['4. Challenge a friend on your Wi-Fi', '#/battle'],
-    ['5. Watch replays in the feed', '#/feed'],
-    ['6. Trade creatures on the market', '#/market'],
+    ['1. Steward the network to earn credits (pending → audited → finalized)', '#/stewardship'],
+    ['2. Explore the tiny world and catch artist-made creatures', '#/explore'],
+    [`3. Or mint your own creature (${COST_MINT_CREATURE} credits)`, '#/mint'],
+    ['4. Care for and train your creatures at home', '#/habitat'],
+    ['5. Challenge a friend on your Wi-Fi', '#/battle'],
+    ['6. Watch the world feed and trade on the market', '#/feed'],
+    [`(legacy: quick contribution button, ${CONTRIBUTION_REWARD}/click)`, '#/contribute'],
+    [`(mint custom moves: ${COST_MINT_MOVE} credits)`, '#/mint-move'],
   ];
   const list = el('div', { class: 'card' }, el('h2', {}, 'The loop'));
   for (const [label, href] of steps) {
@@ -120,10 +130,15 @@ function goButton(label: string, href: string): HTMLButtonElement {
 // ---------------------------------------------------------------------------
 
 async function renderContribute(container: HTMLElement): Promise<void> {
-  container.append(el('h1', {}, 'Contribution Simulator'));
+  container.append(el('h1', {}, 'Quick Simulated Contribution (legacy)'));
+  const goSteward = el('button', {}, '🛡 Open Network Stewardship');
+  goSteward.addEventListener('click', () => (location.hash = '#/stewardship'));
   container.append(
-    el('p', { class: 'hint' },
-      'In the real network, nodes would earn credits for hosting replays, validating battles, storing asset chunks and relaying packets. Here you simulate one task per click.'),
+    el('div', { class: 'card', style: 'border-color:var(--warn)' },
+      el('p', { class: 'hint', style: 'margin-top:0' },
+        '⚠ Legacy demo shortcut: each click instantly grants finalized credits. The real model is the Stewardship Network - pledge resources, do simulated useful work, and let audits finalize your pending credits.'),
+      goSteward,
+    ),
   );
   const identity = getIdentity();
   if (!identity) {

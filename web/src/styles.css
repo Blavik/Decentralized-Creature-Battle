@@ -160,6 +160,18 @@ canvas.battle-canvas {
 
 .feed-item { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  gap: 4px;
+  justify-content: center;
+  margin: 10px auto;
+}
+.dpad-btn { padding: 12px 0; font-size: 16px; touch-action: manipulation; }
+@media (min-width: 700px) {
+  .dpad { display: none; } /* keyboard users don't need it */
+}
+
 @media (max-width: 600px) {
   body { font-size: 14px; }
   .grid { grid-template-columns: 1fr; }

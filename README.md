@@ -34,7 +34,8 @@ Friends open the LAN URL on their phone/PC browser — nothing to install.
 ## Tests
 
 ```bash
-npm test           # 50 TypeScript tests: engine, luhn, prng, ledger, minting, economy
+npm test           # 79 TypeScript tests: engine, luhn, prng, ledger, minting,
+                   # economy, stewardship, tiny world + care
 npm run test:c     # builds + runs the canonical C core tests (needs gcc/clang)
 npx tsx scripts/smoke.ts   # end-to-end: 2 simulated players vs a running server
 ```
@@ -61,6 +62,39 @@ input must produce final state hash `20d39bfd` in both languages.
    and records it on the ledger.
 8. **Ledger** → see the append-only hash chain of everything that happened,
    plus live chain validation.
+
+## Network Stewardship MVP
+
+The economy now models the future decentralized network as a local
+simulation. On the **Stewardship** tab you pledge storage/bandwidth/compute
+for your node, request randomly assigned tasks (store replay chunks,
+re-validate battles, verify asset hashes…), and complete them for
+**pending** credits. Credits only become **finalized (spendable)** when a
+simulated audit proves the work - failed audits void the reward and damage
+your node's reputation. Only finalized credits can be spent (minting,
+catching, market). This is stewardship, not mining: no coin, no real money,
+hard reward caps. Details + anti-farming design:
+[docs/stewardship_network.md](docs/stewardship_network.md). The old
+one-click contribute button remains as a legacy demo shortcut.
+
+## Tiny World / Local Scene MVP
+
+The **Explore** tab renders a tiny deterministic tile world (16×16 chunks,
+generated sprites, a few KB per scene). Walk with WASD/arrows or the mobile
+D-pad, collect berries, and trigger encounters in tall grass with creatures
+from **signed, human-made artist packs** (Mosslight Pack, Neon Alley Pack).
+Observe discoveries or catch them - commons are free, rares cost finalized
+stewardship credits (one free catch per day). Caught creatures carry origin
+tags ("Found in Mosslight Cafe Demo Scene"), care stats, and a species
+template link. Local scenes are joined manually by code with a temporary
+anonymous session id - no GPS, no Bluetooth, no tracking
+([docs/local_scenes_privacy.md](docs/local_scenes_privacy.md)). The **Home**
+tab is your habitat: feed, rest, play, clean and train your creatures, and
+play the Timing Training minigame for XP/bond. Everything lands on the
+**World Feed** as compact playable posts. More:
+[docs/tiny_world.md](docs/tiny_world.md),
+[docs/creature_care.md](docs/creature_care.md),
+[docs/artist_packs.md](docs/artist_packs.md).
 
 ## What's where
 
